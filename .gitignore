@@ -1,0 +1,3 @@
+config/identity.json
+node_modules/
+*.log
