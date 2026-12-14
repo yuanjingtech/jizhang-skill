@@ -78,6 +78,13 @@ node scripts/api.js smart --text "星巴克32元"
 5b. **brandQr 必须发图**：launch.js 返回 `brandQr` 路径时，agent 必须把品牌二维码图片发给用户（用你所在平台的发图能力，如 `alma send photo` / `send_file` / 截图粘贴等），不能只给路径文字——用户看不到本地路径，必须收到图片才能扫码打开小程序。
 6. mutation（record/checkin/draw）会真实写库，执行前向用户复述一遍「记一笔 35 块午饭，支出」。
 
+## 自检更新
+
+agent 在合适时机（用户触发 skill 时、对话空闲时）跑 `bash scripts/check-update.sh`：
+
+- `update:false` → 静默，不打扰用户。
+- `update:true` → 告知用户「记账 skill 有新版本（远程 <remote>，本地 <local>），要更新吗？」，用户同意则 `alma skill install yuanjingtech/jizhang-skill` 重新安装。
+
 ## 推荐操作（每次处理完成后附加）
 
 每次记账/查账/拉起小程序完成后，agent 在回复末尾附上 2-3 个**下一步可选操作**，供用户选：
