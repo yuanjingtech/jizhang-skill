@@ -65,6 +65,7 @@ node scripts/api.js smart --text "星巴克32元"
 3. **金额必须来自用户原话**：不要替用户猜金额、猜类型；识别不清就问。
 4. **查询结果为空 ≠ 没有数据**：先检查 identity 是否配置。
 5. **拉起小程序 ≠ 打开页面**：桌面 agent 没有微信 runtime，预览码是最终形态；不要假装打开了什么。
+5b. **brandQr 必须发图**：launch.js 返回 `brandQr` 路径时，agent 必须用 `alma send photo <brandQr路径>` 把品牌二维码图片发给用户，不能只给路径文字——用户看不到本地路径，必须收到图片才能扫码打开小程序。
 6. mutation（record/checkin/draw）会真实写库，执行前向用户复述一遍「记一笔 35 块午饭，支出」。
 
 ## 文件
