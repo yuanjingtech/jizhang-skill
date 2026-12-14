@@ -32,19 +32,26 @@ node scripts/api.js smart --text "星巴克32元"
 - 或打开开发者工具模拟器（`cli open`）
 - 或给出微信内搜索指引（「微信 → 顶部搜索 → 远景记账」）
 
-## 身份（openid）—— 前置条件
+## 身份（P1 双轨兼容）—— 前置条件
 
-后端按 openid 隔离数据，**没有 openid 一切查询返回空**。openid 存在 `config/identity.json`：
+后端按 openid 隔离数据，**没有身份一切查询返回空**。两种身份来源，优先用 token：
 
+**方式 A：JWT token（推荐，P1 新机制）** — `config/token.json`：
+```json
+{ "token": "<粘贴小程序给的 token>", "scope": "read_write", "updatedAt": "2026-12-14" }
+```
+获取：小程序向服务端 `POST /auth/token {openid, scope}` 换 token → 展示给用户复制 → 粘贴给 agent 写入 config。token 7 天过期。
+
+**方式 B：openid（兼容，P3 将下线）** — `config/identity.json`：
 ```json
 { "openid": "xxxx", "unionid": "", "updatedAt": "2026-12-14" }
 ```
+获取：小程序「我的」页 →「复制我的 openid」→ 粘贴给 agent。openid 永久有效但安全性低。
 
-获取方式（任选其一）：
-1. 小程序「我的」页 →「复制我的 openid」按钮（me 页已加该入口）→ 粘贴给 agent
-2. 已有 openid 直接贴给 agent，agent 写入 config
+**身份缺失时**：api.js 输出 `IDENTITY_REQUIRED` + 引导文案，agent 照做即可，不要编造数据。
+**token 过期时**：api.js 输出 `TOKEN_EXPIRED`，agent 引导用户重新获取 token。
 
-**identity 缺失时**：api.js 会输出 `IDENTITY_REQUIRED` + 引导文案，agent 照做即可，不要编造数据。
+> 安全说明：P1 服务端双轨（有 Bearer JWT 验签取 openid，无 header 走老 openid 参数）。token 走 Authorization header，不走 query；read_only token 发 mutation 会被服务端拒绝。
 
 ## 首次使用引导
 

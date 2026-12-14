@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/api.js —— 远景记账 skill 的 GraphQL 客户端
 // 直连真实后端 https://api.yuanjingtech.com/graphql（x-override-host 路由到 jizhang2）
-// 身份：config/identity.json 的 openid/unionid
+// 身份：优先 config/token.json 的 JWT（Authorization header），回退 config/identity.json 的 openid（P1 兼容）
 //
 // 用法：
 //   node scripts/api.js record   --type expenditure --amount 35 --comment 午饭
@@ -28,8 +28,19 @@ const HEADERS = {
 
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const IDENTITY_PATH = path.join(SKILL_ROOT, 'config', 'identity.json');
+const TOKEN_PATH = path.join(SKILL_ROOT, 'config', 'token.json');
 
 // ---------- identity ----------
+
+// P1 兼容：优先 JWT token，回退 openid
+function loadToken() {
+  try {
+    const obj = JSON.parse(fs.readFileSync(TOKEN_PATH, 'utf8'));
+    return obj.token || '';
+  } catch (e) {
+    return '';
+  }
+}
 
 function loadIdentity() {
   try {
@@ -42,23 +53,38 @@ function loadIdentity() {
 }
 
 function identityMissing() {
+  if (loadToken()) return null;
   const id = loadIdentity();
   if (id.openid || id.unionid) return null;
   return {
     error: 'IDENTITY_REQUIRED',
-    message: '还没有配置记账身份（openid）。请到小程序「我的」页点「复制我的 openid」按钮，把 openid 粘贴给 agent，由 agent 写入 config/identity.json 后重试。',
+    message: '还没有配置记账身份。请到小程序「我的」页点「复制我的 openid」按钮，把 openid 粘贴给 agent，由 agent 写入 config/identity.json 后重试。',
   };
+}
+
+// 所有 mutation 的身份检查统一走这里
+function hasIdentity() {
+  return !!(loadToken() || loadIdentity().openid || loadIdentity().unionid);
 }
 
 // ---------- GraphQL 传输 ----------
 
 async function gql(query) {
+  const token = loadToken();
+  const headers = Object.assign({}, HEADERS);
+  if (token) headers['authorization'] = 'Bearer ' + token;
   const res = await fetch(HOST, {
     method: 'POST',
-    headers: HEADERS,
+    headers,
     body: JSON.stringify({ query }),
   });
   const body = await res.json().catch(() => ({}));
+  // token 过期/无效 → 明确提示（P1：服务端已部署 JWT 验证后才会触发）
+  if (res.status === 401) {
+    const err = new Error('TOKEN_EXPIRED: 记账 token 无效或已过期，请到小程序重新复制 token 给 agent');
+    err.code = 'TOKEN_EXPIRED';
+    throw err;
+  }
   if (body.errors && body.errors.length) {
     const first = body.errors[0] || {};
     const err = new Error(first.message || 'GraphQL 错误');
@@ -160,7 +186,7 @@ async function points() {
 
 async function record({ type, amount, comment, time }) {
   const id = loadIdentity();
-  if (!(id.openid || id.unionid)) return identityMissing();
+  if (!hasIdentity()) return identityMissing();
   const t = time || new Date().toISOString().slice(0, 10);
   // 实测契约：create 不收 type，服务端按金额正负推断（支出传负数）
   const signedAmount = type === 'expenditure' ? '-' + amount : amount;
@@ -178,7 +204,7 @@ async function record({ type, amount, comment, time }) {
 
 async function smart(text) {
   const id = loadIdentity();
-  if (!(id.openid || id.unionid)) return identityMissing();
+  if (!hasIdentity()) return identityMissing();
   const query = `mutation {
     jizhang {
       smart(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}", comment: "${q(text)}")
@@ -190,7 +216,7 @@ async function smart(text) {
 
 async function checkin() {
   const id = loadIdentity();
-  if (!(id.openid || id.unionid)) return identityMissing();
+  if (!hasIdentity()) return identityMissing();
   const query = `mutation { points { checkIn(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}") } }`;
   const data = await gql(query);
   return data.points.checkIn;
@@ -198,7 +224,7 @@ async function checkin() {
 
 async function draw(count) {
   const id = loadIdentity();
-  if (!(id.openid || id.unionid)) return identityMissing();
+  if (!hasIdentity()) return identityMissing();
   const query = `mutation { points { draw(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}", count: ${count || 1}) } }`;
   const data = await gql(query);
   return data.points.draw;

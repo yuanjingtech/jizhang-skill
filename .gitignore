@@ -1,3 +1,4 @@
 config/identity.json
+config/token.json
 node_modules/
 *.log
