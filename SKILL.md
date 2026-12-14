@@ -1,0 +1,75 @@
+---
+name: jizhang-skill
+description: 远景记账 skill —— 在 agent 对话里直接记账、查账、查资产负债、查订阅，或拉起记账小程序。触发词：记账、记一笔、查账、查流水、资产负债、查订阅、拉起记账小程序、远景记账、查积分、签到。
+---
+
+# 远景记账 skill
+
+让用户在 agent 对话里直接操作「远景记账」微信小程序的后端（GraphQL），或者拉起小程序本身。
+
+## 两种模式
+
+### 模式 A：直接调用服务端接口（默认）
+
+用户说「记一笔 35 午饭」「我这个月花了多少」「查下我的订阅」，agent 跑 `scripts/api.js` 直接操作后端：
+
+```bash
+node scripts/api.js record   --type expenditure --amount 35 --comment 午饭
+node scripts/api.js list     --days 7
+node scripts/api.js summary
+node scripts/api.js subscriptions
+node scripts/api.js smart --text "星巴克32元"
+```
+
+所有操作走 `https://api.yuanjingtech.com/graphql`（带 `x-override-headers: jizhang2.yuanjingtech.com` 路由头）。
+
+### 模式 B：拉起小程序
+
+用户说「打开记账小程序」，agent 跑 `scripts/launch.js`：
+
+- 生成**真机预览二维码**（微信开发者工具 CLI 持有登录态，手机扫码直接进小程序）
+- 或打开开发者工具模拟器（`cli open`）
+- 或给出微信内搜索指引（「微信 → 顶部搜索 → 远景记账」）
+
+## 身份（openid）—— 前置条件
+
+后端按 openid 隔离数据，**没有 openid 一切查询返回空**。openid 存在 `config/identity.json`：
+
+```json
+{ "openid": "xxxx", "unionid": "", "updatedAt": "2026-12-14" }
+```
+
+获取方式（任选其一）：
+1. 小程序「我的」页 →「复制我的 openid」按钮（me 页已加该入口）→ 粘贴给 agent
+2. 已有 openid 直接贴给 agent，agent 写入 config
+
+**identity 缺失时**：api.js 会输出 `IDENTITY_REQUIRED` + 引导文案，agent 照做即可，不要编造数据。
+
+## 常用操作速查
+
+| 用户说 | 命令 |
+|---|---|
+| 记一笔 X 元 | `record --type expenditure\|income --amount N --comment 文字` |
+| 查最近流水 | `list --days 7 [--type expenditure]` |
+| 资产负债合计 | `summary` |
+| 资产/负债明细 | `equities --type assets\|debt` |
+| 订阅清单/月均 | `subscriptions` |
+| 智能识别记账 | `smart --text "一句话"`（返回草稿，不落库，确认后 record） |
+| 积分/签到/抽卡 | `points` / `checkin` / `draw --count 1` |
+
+## 铁律
+
+1. **opneid typo**：`viewer.jizhangs` 的参数拼写是 `opneid`（服务端 schema 就这么写的），其余字段是 `openid`。api.js 已处理，直接用。
+2. **smart 只出草稿**：`smart` 返回识别草稿不写库；确认金额类型后再 `record` 落库。
+3. **金额必须来自用户原话**：不要替用户猜金额、猜类型；识别不清就问。
+4. **查询结果为空 ≠ 没有数据**：先检查 identity 是否配置。
+5. **拉起小程序 ≠ 打开页面**：桌面 agent 没有微信 runtime，预览码是最终形态；不要假装打开了什么。
+6. mutation（record/checkin/draw）会真实写库，执行前向用户复述一遍「记一笔 35 块午饭，支出」。
+
+## 文件
+
+- `scripts/api.js` — GraphQL 客户端 + 常用操作
+- `scripts/launch.js` — 拉起小程序（预览码/模拟器/搜索指引）
+- `scripts/check.js` — 自检（语法/契约/连通性/identity）
+- `config/identity.json` — openid 身份配置
+- `references/api.md` — 接口契约速查（从服务端 schema.graphql 提炼）
