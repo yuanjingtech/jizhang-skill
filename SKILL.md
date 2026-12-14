@@ -28,6 +28,7 @@ node scripts/api.js smart --text "星巴克32元"
 用户说「打开记账小程序」，agent 跑 `scripts/launch.js`：
 
 - 生成**真机预览二维码**（微信开发者工具 CLI 持有登录态，手机扫码直接进小程序）
+- 附带**品牌二维码**（`assets/brand/jizhang-miniprogram-qr.jpg`，长期有效，微信扫一扫直接进小程序，开发者工具登录态失效后可用）
 - 或打开开发者工具模拟器（`cli open`）
 - 或给出微信内搜索指引（「微信 → 顶部搜索 → 远景记账」）
 

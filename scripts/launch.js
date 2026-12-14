@@ -19,6 +19,8 @@ const path = require('path');
 
 const CLI = '/Applications/wechatwebdevtools.app/Contents/MacOS/cli';
 const PROJECT = '/Volumes/StorageMacMini/liubinbin/Yuanjingtech/jizhang/jizhang-app-miniapp';
+// 品牌小程序二维码（手机微信扫一扫直接进入远景记账，开发者工具登录态失效后的兜底）
+const BRAND_QR = path.join(__dirname, 'assets', 'brand', 'jizhang-miniprogram-qr.jpg');
 
 function run(cmd, args) {
   return new Promise((resolve, reject) => {
@@ -41,8 +43,10 @@ async function preview({ qr }) {
       mode: ok ? 'preview' : 'preview_failed',
       qrPath: ok ? out : null,
       cliStdout: (r.stdout || '').slice(-500),
+      brandQr: fs.existsSync(BRAND_QR) ? BRAND_QR : null,
       message: ok
         ? '预览二维码已生成：' + out + '。手机微信扫一扫即可进入远景记账小程序（开发者工具登录态有效期内）。'
+        + (fs.existsSync(BRAND_QR) ? ' 另附品牌二维码（兜底，长期有效）：' + BRAND_QR : '')
         : 'CLI preview 未产出二维码，把 cli 输出交给股东判断：' + (r.stdout || r.stderr || '').slice(-500),
     };
   } catch (e) {
