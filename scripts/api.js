@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/api.js —— 远景记账 skill 的 GraphQL 客户端
 // 直连真实后端 https://api.yuanjingtech.com/graphql（x-override-host 路由到 jizhang2）
-// 身份：优先 config/token.json 的 JWT（Authorization header），回退 config/identity.json 的 openid（P1 兼容）
+// 身份：config/token.json 的 JWT（Authorization header），服务端 middleware 用 JWT 的 openid 覆盖查询参数
 //
 // 用法：
 //   node scripts/api.js record   --type expenditure --amount 35 --comment 午饭
@@ -27,12 +27,10 @@ const HEADERS = {
 };
 
 const SKILL_ROOT = path.resolve(__dirname, '..');
-const IDENTITY_PATH = path.join(SKILL_ROOT, 'config', 'identity.json');
 const TOKEN_PATH = path.join(SKILL_ROOT, 'config', 'token.json');
 
-// ---------- identity ----------
+// ---------- token ----------
 
-// P1 兼容：优先 JWT token，回退 openid
 function loadToken() {
   try {
     const obj = JSON.parse(fs.readFileSync(TOKEN_PATH, 'utf8'));
@@ -42,29 +40,16 @@ function loadToken() {
   }
 }
 
-function loadIdentity() {
-  try {
-    const raw = fs.readFileSync(IDENTITY_PATH, 'utf8');
-    const obj = JSON.parse(raw);
-    return { openid: obj.openid || '', unionid: obj.unionid || '' };
-  } catch (e) {
-    return { openid: '', unionid: '' };
-  }
-}
-
-function identityMissing() {
-  if (loadToken()) return null;
-  const id = loadIdentity();
-  if (id.openid || id.unionid) return null;
+// token 缺失时的统一错误
+function tokenMissing() {
   return {
-    error: 'IDENTITY_REQUIRED',
-    message: '还没有配置记账身份。请到小程序「我的」页点「复制我的 openid」按钮，把 openid 粘贴给 agent，由 agent 写入 config/identity.json 后重试。',
+    error: 'TOKEN_REQUIRED',
+    message: '还没有配置记账 token。请到小程序「我的」页点「复制给 agent 的 prompt」，把带 token 的 prompt 粘贴给 agent，由 agent 写入 config/token.json 后重试。',
   };
 }
 
-// 所有 mutation 的身份检查统一走这里
-function hasIdentity() {
-  return !!(loadToken() || loadIdentity().openid || loadIdentity().unionid);
+function hasToken() {
+  return !!loadToken();
 }
 
 // ---------- GraphQL 传输 ----------
@@ -101,10 +86,9 @@ function q(s) {
 
 // ---------- 查询 ----------
 
-// 注意：只有 Viewer.jizhangs 的参数拼写是 opneid（服务端 typo）；
-// dates 里的 jizhangs 是 openid（两处不一致，已实测）
+// 注意：openid/opneid 参数值不再重要——服务端 middleware 用 JWT 里的 openid 覆盖查询参数；
+// 只有 Viewer.jizhangs 的参数拼写是 opneid（服务端 typo），其余是 openid
 async function listJizhangs({ days = 7, type = '' } = {}) {
-  const id = loadIdentity();
   const end = new Date();
   const start = new Date(end.getTime() - days * 86400000);
   const fmt = (d) => d.toISOString().slice(0, 10);
@@ -112,10 +96,10 @@ async function listJizhangs({ days = 7, type = '' } = {}) {
     viewer {
       dates(start: "${fmt(start)}", end: "${fmt(end)}") {
         date
-        jizhangs(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}", type: "${q(type)}") {
+        jizhangs(openid: "", unionid: "", type: "${q(type)}") {
           id time comment type typeText amount
         }
-        jizhangSum(openid: "${q(id.openid)}", type: "${q(type)}") { data }
+        jizhangSum(openid: "", type: "${q(type)}") { data }
       }
     }
   }`;
@@ -131,11 +115,10 @@ async function listJizhangs({ days = 7, type = '' } = {}) {
 }
 
 async function summary() {
-  const id = loadIdentity();
   const query = `{
     viewer {
-      equitySums(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}") { assetTotal debtTotal }
-      equities(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}", first: 50) {
+      equitySums(openid: "", unionid: "") { assetTotal debtTotal }
+      equities(openid: "", unionid: "", first: 50) {
         id type typeText amount comment
       }
     }
@@ -151,14 +134,13 @@ async function summary() {
 }
 
 async function subscriptions() {
-  const id = loadIdentity();
   const query = `{
     viewer {
-      subscriptions(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}") {
+      subscriptions(openid: "", unionid: "") {
         id title amount periodType periodTypeText status category
         startTime nextTime endTime monthlyAmount annualAmount
       }
-      subscriptionSummary(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}") {
+      subscriptionSummary(openid: "", unionid: "") {
         monthlyTotal annualTotal count dueSoonCount dueSoonAmount
       }
     }
@@ -168,13 +150,12 @@ async function subscriptions() {
 }
 
 async function points() {
-  const id = loadIdentity();
   const query = `{
     viewer {
-      pointsAccount(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}") {
+      pointsAccount(openid: "", unionid: "") {
         balance totalEarned totalSpent streak lastCheckInDate checkedInToday todayReward
       }
-      pointsLedger(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}", first: 20) {
+      pointsLedger(openid: "", unionid: "", first: 20) {
         id amount reason reasonText balanceAfter time
       }
     }
@@ -185,14 +166,13 @@ async function points() {
 // ---------- 变更 ----------
 
 async function record({ type, amount, comment, time }) {
-  const id = loadIdentity();
-  if (!hasIdentity()) return identityMissing();
+  if (!hasToken()) return tokenMissing();
   const t = time || new Date().toISOString().slice(0, 10);
   // 实测契约：create 不收 type，服务端按金额正负推断（支出传负数）
   const signedAmount = type === 'expenditure' ? '-' + amount : amount;
   const query = `mutation {
     jizhang {
-      create(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}",
+      create(openid: "", unionid: "",
         time: "${q(t)}", comment: "${q(comment)}", amount: "${q(signedAmount)}") {
         id time comment typeText amount
       }
@@ -203,11 +183,10 @@ async function record({ type, amount, comment, time }) {
 }
 
 async function smart(text) {
-  const id = loadIdentity();
-  if (!hasIdentity()) return identityMissing();
+  if (!hasToken()) return tokenMissing();
   const query = `mutation {
     jizhang {
-      smart(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}", comment: "${q(text)}")
+      smart(openid: "", unionid: "", comment: "${q(text)}")
     }
   }`;
   const data = await gql(query);
@@ -215,17 +194,15 @@ async function smart(text) {
 }
 
 async function checkin() {
-  const id = loadIdentity();
-  if (!hasIdentity()) return identityMissing();
-  const query = `mutation { points { checkIn(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}") } }`;
+  if (!hasToken()) return tokenMissing();
+  const query = `mutation { points { checkIn(openid: "", unionid: "") } }`;
   const data = await gql(query);
   return data.points.checkIn;
 }
 
 async function draw(count) {
-  const id = loadIdentity();
-  if (!hasIdentity()) return identityMissing();
-  const query = `mutation { points { draw(openid: "${q(id.openid)}", unionid: "${q(id.unionid)}", count: ${count || 1}) } }`;
+  if (!hasToken()) return tokenMissing();
+  const query = `mutation { points { draw(openid: "", unionid: "", count: ${count || 1}) } }`;
   const data = await gql(query);
   return data.points.draw;
 }

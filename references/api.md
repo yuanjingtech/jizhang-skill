@@ -5,9 +5,9 @@
 
 ## 身份
 
-- 无 token 体系：所有查询/变更的 openid/unionid 都作为 GraphQL 参数传递
-- 没有身份 → equities/accounts 返回空；points/subscriptions 直接报「请先登录」
-- openid 从小程序「我的」页「复制我的 openid」按钮获取
+- JWT token 体系：客户端带 `Authorization: Bearer <JWT>`，服务端验签后用 JWT 里的 openid 覆盖查询参数
+- 查询里的 openid/unionid 参数传空串即可（middleware 覆盖）；没有 token → 查询返回空/被拒
+- token 从小程序「我的」页「复制给 agent 的 prompt」获取（7 天过期）
 
 ## Query（包在 viewer 下）
 

@@ -32,33 +32,29 @@ node scripts/api.js smart --text "星巴克32元"
 - 或打开开发者工具模拟器（`cli open`）
 - 或给出微信内搜索指引（「微信 → 顶部搜索 → 远景记账」）
 
-## 身份（P1 双轨兼容）—— 前置条件
+## 身份（token）—— 前置条件
 
-后端按 openid 隔离数据，**没有身份一切查询返回空**。两种身份来源，优先用 token：
+后端按用户隔离数据，**没有 token 一切查询返回空/被拒**。身份唯一来源是 `config/token.json`：
 
-**方式 A：JWT token（推荐，P1 新机制）** — `config/token.json`：
 ```json
-{ "token": "<粘贴小程序给的 token>", "scope": "read_write", "updatedAt": "2026-12-14" }
+{ "token": "<小程序给的 JWT>", "scope": "read_write", "updatedAt": "2026-12-15" }
 ```
-获取：小程序向服务端 `POST /auth/token {openid, scope}` 换 token → 展示给用户复制 → 粘贴给 agent 写入 config。token 7 天过期。
 
-**方式 B：openid（兼容，P3 将下线）** — `config/identity.json`：
-```json
-{ "openid": "xxxx", "unionid": "", "updatedAt": "2026-12-14" }
-```
-获取：小程序「我的」页 →「复制我的 openid」→ 粘贴给 agent。openid 永久有效但安全性低。
+获取方式只有一条：小程序「我的」页 →「复制给 agent 的 prompt」→ 把整段 prompt 粘贴给 agent
+→ prompt 里含 token，agent 写入 `config/token.json` 即可。token 7 天过期。
 
-**身份缺失时**：api.js 输出 `IDENTITY_REQUIRED` + 引导文案，agent 照做即可，不要编造数据。
-**token 过期时**：api.js 输出 `TOKEN_EXPIRED`，agent 引导用户重新获取 token。
+**token 缺失时**：api.js 输出 `TOKEN_REQUIRED` + 引导文案，agent 照做即可，不要编造数据。
+**token 过期时**：api.js 输出 `TOKEN_EXPIRED`，agent 引导用户重新复制 prompt。
 
-> 安全说明：P1 服务端双轨（有 Bearer JWT 验签取 openid，无 header 走老 openid 参数）。token 走 Authorization header，不走 query；read_only token 发 mutation 会被服务端拒绝。
+> 安全：token 走 `Authorization: Bearer` header，服务端验签后用 JWT 里的 openid 覆盖查询参数；
+> openid 不出服务端、不在客户端存储。read_only token 发 mutation 会被服务端拒绝。
 
 ## 首次使用引导
 
 用户第一次触发这个 skill 时，agent 应主动引导：
 
-1. **检查 identity**：跑 `node scripts/check.js`，看 identity 是否已配置。
-2. **未配置时**：告诉用户「首次使用需要绑定记账身份」——到远景记账小程序「我的」页点「复制我的 openid」，把 openid 贴给 agent，agent 写入 `config/identity.json` 后即可使用。
+1. **检查 token**：跑 `node scripts/check.js`，看 token 是否已配置。
+2. **未配置时**：告诉用户「首次使用需要绑定记账身份」——到远景记账小程序「我的」页点「复制给 agent 的 prompt」，把整段 prompt 贴给 agent，agent 从中取出 token 写入 `config/token.json` 后即可使用。
 3. **已配置时**：直接进入操作，不要重复引导。
 4. **首次安装发二维码**：首次安装/首次触发这个 skill 时，向用户发送 `assets/brand/jizhang-miniprogram-qr.jpg`（品牌二维码图片），告知「微信扫一扫即可进入远景记账小程序」。
 5. **拉起小程序引导**：用户说「打开记账小程序」「记账小程序码」「记账小程序二维码」时，直接向用户发送 `assets/brand/jizhang-miniprogram-qr.jpg` 品牌二维码图片（铁律 5b），说明「微信扫一扫即可进入远景记账小程序」。
@@ -77,7 +73,7 @@ node scripts/api.js smart --text "星巴克32元"
 
 ## 铁律
 
-1. **opneid typo**：`viewer.jizhangs` 的参数拼写是 `opneid`（服务端 schema 就这么写的），其余字段是 `openid`。api.js 已处理，直接用。
+1. **opneid typo**：`viewer.jizhangs` 的参数拼写是 `opneid`（服务端 schema 就这么写的），其余字段是 `openid`。api.js 已处理（参数值传空串，由服务端 JWT 覆盖），直接用。
 2. **smart 只出草稿**：`smart` 返回识别草稿不写库；确认金额类型后再 `record` 落库。
 3. **金额必须来自用户原话**：不要替用户猜金额、猜类型；识别不清就问。
 4. **查询结果为空 ≠ 没有数据**：先检查 identity 是否配置。
@@ -123,5 +119,5 @@ agent 在合适时机（用户触发 skill 时、对话空闲时）跑 `bash scr
 - `scripts/api.js` — GraphQL 客户端 + 常用操作
 - `scripts/launch.js` — 拉起小程序（预览码/模拟器/搜索指引）
 - `scripts/check.js` — 自检（语法/契约/连通性/identity）
-- `config/identity.json` — openid 身份配置
+- `config/token.json` — JWT 身份配置（7 天过期）
 - `references/api.md` — 接口契约速查（从服务端 schema.graphql 提炼）

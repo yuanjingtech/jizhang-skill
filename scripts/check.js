@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // scripts/check.js —— jizhang-skill 自检
-// 检查项：① 脚本语法 ② GraphQL 契约（opneid/openid 拼写）③ 后端连通性 ④ identity 配置
+// 检查项：① 脚本语法 ② GraphQL 契约（opneid/openid 拼写）③ 后端连通性 ④ token 配置
 
 'use strict';
 
@@ -54,26 +54,25 @@ async function checkBackend() {
   }
 }
 
-function checkIdentity() {
-  const p = path.join(ROOT, 'config', 'identity.json');
+function checkToken() {
+  const p = path.join(ROOT, 'config', 'token.json');
   if (!fs.existsSync(p)) {
-    console.log('○ identity 未配置（首次使用前需要：小程序「我的」页复制 openid 写入）');
+    console.log('○ token 未配置（首次使用前需要：小程序「复制给 agent 的 prompt」含 token）');
     return;
   }
   try {
     const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
-    if (obj.openid) ok('identity 已配置（openid ' + obj.openid.slice(0, 6) + '…）');
-    else console.log('○ identity 已存在但 openid 为空（首次使用前需要：小程序「我的」页复制 openid 写入）');
+    if (obj.token) ok('token 已配置（' + obj.token.slice(0, 10) + '…）');
+    else console.log('○ token 为空（首次使用前需要：小程序「复制给 agent 的 prompt」含 token）');
   } catch (e) {
-    bad('identity JSON 合法', e.message);
+    bad('token JSON 合法', e.message);
   }
 }
-
 async function main() {
   await checkSyntax();
   await checkContract();
   await checkBackend();
-  checkIdentity();
+  checkToken();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }
