@@ -92,6 +92,22 @@ agent 在合适时机（用户触发 skill 时、对话空闲时）跑 `bash scr
 - `update:false` → 静默，不打扰用户。
 - `update:true` → 告知用户「记账 skill 有新版本（远程 <remote>，本地 <local>），要更新吗？」，用户同意则 `alma skill install yuanjingtech/jizhang-skill` 重新安装。
 
+## 图表模式（查账结果直接出图）
+
+用户问「花了多少 / 趋势 / 占比 / 汇总」这类**数据型问题**时，agent 查完数据后用图表卡片回复，
+不要只给文字表格：
+
+1. 跑 `scripts/api.js` 拿真实数据（list / summary / subscriptions 等）。
+2. 把结果整理成柱状/环形/折线图数据，跑 `node scripts/chart.js <bar|donut|line> --data '{...}'`：
+   - 每日/每月支出 → `bar`（labels=日期，values=金额，title=「本周每日支出」之类）
+   - 分类占比 → `donut`（labels=分类，values=金额）
+   - 趋势 → `line`（labels=日期，values=金额，至少 2 个点）
+   - 脚本输出自包含 SVG HTML 片段，agent 直接放进 widget 图表卡片渲染。
+3. 文字结论照旧保留在图下方（一句话：总额、最大一笔、环比）。
+
+**铁律**：图的数据必须来自真实 API 结果，不许编造；单笔查询（"记一笔 35"）不出图；
+数据少于 2 个点或全为 0 时不出图，直接文字回复。
+
 ## 推荐操作（每次处理完成后附加）
 
 每次记账/查账/拉起小程序完成后，agent 在回复末尾附上 2-3 个**下一步可选操作**，供用户选：
